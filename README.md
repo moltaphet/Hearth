@@ -84,7 +84,7 @@ GENVM_VERSION=v0.6.0-rc14 python -m pytest tests/direct -q
 pip install -r requirements.txt
 genvm-lint check contracts/hearth.py       # Validation passed, 15 methods
 cd scripts && python live.py setup probe   # `lounge` posts comments with gh: set SPACE to your own repo first
-cd frontend && npm install && npm run dev
+cd frontend && npm install && npm run dev -- --mode production
 ```
 
 Every deploy and write carries estimated fees. A transaction counts only when it is `ACCEPTED`/`FINALIZED` **and** `FINISHED_WITH_RETURN`.
