@@ -94,8 +94,8 @@ export interface Member {
   address: string; stake: bigint; handle: string; joined_at: number; status: MemberStatus; strikes: number[]; warnings: number[];
   active_strikes: number; active_warnings: number; open_against: number;
 }
-export type Outcome = "" | "no_violation" | "warning" | "strike" | "deleted" | "dismissed";
-export interface Post { author: string; created_at: number; text: string }
+export type Outcome = "" | "no_violation" | "warning" | "strike" | "deleted" | "edited" | "dismissed";
+export interface Post { author: string; created_at: number; edited_at: number; text: string }
 export interface Report {
   id: number; hearth: number; reporter: string; accused: string; accused_handle: string; post_url: string; rule_id: string;
   note: string; bond: bigint; filed_at: number; status: "OPEN" | "RULED"; outcome: Outcome; escalated: boolean; llm: boolean;
@@ -134,7 +134,7 @@ function toReport(raw: unknown): Report {
     accused_handle: String(r.accused_handle ?? ""), post_url: String(r.post_url), rule_id: String(r.rule_id), note: String(r.note ?? ""),
     bond: big(r.bond), filed_at: num(r.filed_at), status: String(r.status) as Report["status"], outcome: String(r.outcome ?? "") as Outcome,
     escalated: Boolean(r.escalated), llm: Boolean(r.llm), rule_version: num(r.rule_version),
-    post: p ? { author: String(p.author), created_at: num(p.created_at), text: String(p.text ?? "") } : null,
+    post: p ? { author: String(p.author), created_at: num(p.created_at), edited_at: num(p.edited_at), text: String(p.text ?? "") } : null,
     quote: String(r.quote ?? ""), reasons: strs(r.reasons), slashed: big(r.slashed), removed: Boolean(r.removed), ruled_at: num(r.ruled_at),
   };
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Community, Report, Wallet } from "../lib/genlayer";
 import { getHearth, getReport } from "../lib/genlayer";
-import { date, gen, short } from "../lib/format";
+import { date, gen, OUTCOME, short } from "../lib/format";
 import { href } from "../lib/route";
 import { STAGE_TEXT, useWrite } from "../lib/useWrite";
 import Case from "../components/Case";
@@ -29,28 +29,40 @@ export default function ReportPage({ id, wallet, onWallet }: Props) {
   if (loadError) return <main><p className="error" role="alert">Report {id} could not be read from GenLayer: {loadError}. Reload to try again.</p></main>;
   if (!r || !h) return <main><p className="muted">Reading report {id} from GenLayer…</p></main>;
 
-  const money = r.outcome === "strike"
-    ? `${gen(r.slashed)} was slashed from @${r.accused_handle}'s stake and went to the reporter, with the ${gen(r.bond)} bond refunded.${r.removed ? " It was their last strike: they were removed and the rest of their stake returned." : ""}`
-    : r.outcome === "warning" ? `The reporter's ${gen(r.bond)} bond was refunded. The warning stays on @${r.accused_handle}'s record.`
-    : r.outcome === "deleted" ? `The reporter's ${gen(r.bond)} bond was refunded.`
-    : r.outcome ? `The reporter's ${gen(r.bond)} bond went to @${r.accused_handle}.` : "";
+  const refund = r.outcome === "strike" || r.outcome === "warning" || r.outcome === "deleted" || r.outcome === "edited";
+  const title = r.outcome === "deleted" ? "Deleted before the ruling"
+    : r.outcome === "edited" ? "Edited after the report"
+    : r.outcome === "dismissed" ? "Report dismissed"
+    : r.outcome ? `${OUTCOME[r.outcome].word} under rule ${r.rule_id}` : `Waiting for a ruling under rule ${r.rule_id}`;
 
   return (
     <main className="report-page">
       <a className="back" href={href.hearth(h.id)}>Back to {h.name}</a>
       <p className="r-no">Report {r.id}, filed {date(r.filed_at)} by {short(r.reporter)} against @{r.accused_handle}</p>
-      <h1>{r.status === "OPEN" ? "Waiting for a ruling" : `Ruled ${date(r.ruled_at)}`}</h1>
+      <h1 className={`out-${r.outcome || "open"}`}>{title}</h1>
       {r.note && <p className="r-note">The reporter's note: “{r.note}”</p>}
 
-      <Case r={r} h={h} />
+      <Case r={r} h={h} verdict={false} />
 
       {r.status === "RULED" && (
-        <section className="r-detail" aria-label="Details">
-          <p>{money}</p>
-          <p className="muted">{r.llm
-            ? "Every validator read the post, applied the rule and agreed on the ruling. The quote was checked against the post they read."
-            : "Decided on the facts alone; no model was asked."}</p>
-          {r.reasons.length > 1 && <ul className="reasons">{r.reasons.slice(1).map((x) => <li key={x}>{x}</li>)}</ul>}
+        <section className="r-detail settle" aria-labelledby="settle">
+          <div>
+            <h2 id="settle">Who was paid</h2>
+            <dl className="ledger">
+              <div><dt>Reporter {short(r.reporter)}</dt><dd>{gen((refund ? r.bond : 0n) + r.slashed)}</dd>
+                <dd className="why">{r.outcome === "strike" ? `${gen(r.bond)} bond back and ${gen(r.slashed)} slashed from the stake` : refund ? "Bond back" : "Lost the bond"}</dd></div>
+              <div><dt>@{r.accused_handle}</dt><dd>{refund ? (r.slashed ? `−${gen(r.slashed)}` : gen(0n)) : gen(r.bond)}</dd>
+                <dd className="why">{r.outcome === "strike" ? (r.removed ? "Last strike: removed, the rest of the stake returned" : "Taken from the stake, plus a strike on the record") : r.outcome === "warning" ? "A warning on the record" : refund ? "Nothing changes" : "The reporter's bond"}</dd></div>
+            </dl>
+          </div>
+          <div>
+            <h2>How it was decided</h2>
+            <p>{r.llm
+              ? "Every validator read the comment, applied this one rule and had to agree on the outcome. The quote was checked against the comment they read."
+              : "On the facts alone. No model was asked."}</p>
+            <p className="muted">Ruled {date(r.ruled_at)}.</p>
+            {r.reasons.length > 1 && <ul className="reasons">{r.reasons.slice(1).map((x) => <li key={x}>{x}</li>)}</ul>}
+          </div>
         </section>
       )}
 

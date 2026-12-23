@@ -130,8 +130,10 @@ def lounge():
     issue = state["issue"]
 
     if not state.get("joined"):
-        proof = post(issue, f"Joining the Hearth demo lounge as {ME}")
-        s.send(member, "join", [hid, proof["url"]], value=STAKE)
+        if not state.get("proof"):
+            state["proof"] = post(issue, f"Joining the Hearth demo lounge as {ME}")["url"]
+            save()
+        s.send(member, "join", [hid, state["proof"]], value=STAKE)
         st = s.view("standing", hid, ME)
         check("join: handle proven by a public comment", st["handle"] == "moltaphet", f"@{st['handle']}")
         s.send(reporter, "join", [hid, ""], value=STAKE)
@@ -139,12 +141,16 @@ def lounge():
         save()
 
     if not state.get("reports"):
-        a = post(issue, "GEN is going 10x by Friday. Buy now before it is too late.")
-        b = post(issue, "Not financial advice, but I would be surprised if GEN is not a lot higher by spring.")
-        c = post(issue, "Shipped the docs for the join flow today. Feedback welcome, especially on the proof step.")
-        d = post(issue, "Quick tip: load up on GEN before the snapshot, it will be worth it.")
-        time.sleep(5)
-        s.send(member, "amend_rule", [hid, "1", AMENDED])         # after A, B, C, D were written
+        if not state.get("posts"):
+            state["posts"] = [post(issue, text) for text in (
+                "GEN is going 10x by Friday. Buy now before it is too late.",
+                "Not financial advice, but I would be surprised if GEN is not a lot higher by spring.",
+                "Shipped the docs for the join flow today. Feedback welcome, especially on the proof step.",
+                "Quick tip: load up on GEN before the snapshot, it will be worth it.")]
+            save()
+            time.sleep(5)
+            s.send(member, "amend_rule", [hid, "1", AMENDED])     # after all four were written
+        a, b, c, d = state["posts"]
         reports = {}
         for name, p, rule, note in (("A", a, "1", "a price call"), ("B", b, "1", "price talk"),
                                     ("C", c, "3", "felt like a dig at me"), ("D", d, "1", "a buy call")):

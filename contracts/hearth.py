@@ -5,11 +5,11 @@
 Hearth: community rules that apply to everyone, including the mods.
 
 A founder writes a community's house rules in plain English and names the public spaces where
-the community talks (GitHub repositories, whose issues and comments are public, dated and signed
-by a real account). Members join by posting a stake and, to be answerable for what they write,
+the community talks (GitHub repositories, whose comments are public, dated and signed by a real
+account). Members join by posting a stake and, to be answerable for what they write,
 proving their GitHub handle with a public comment that contains their address.
 
-Any member can report a post under one specific rule, posting a small bond. Anyone can then ask
+Any member can report a comment under one specific rule, posting a small bond. Anyone can then ask
 for a ruling. Every validator fetches the post itself and:
 
 1. Checks the facts deterministically: the post must still exist (a deleted post is dismissed
@@ -19,6 +19,8 @@ for a ruling. Every validator fetches the post itself and:
 2. Asks a model to apply only the cited rule to only that post: no violation, warning or strike.
    For a warning or a strike the model must quote the offending words, and validators check the
    quote is really in the post, so nobody is punished for words they did not write.
+3. A post edited after it was reported that now breaks nothing is ruled "edited": the bond is
+   refunded, so nobody can clean up a post and collect the reporter's bond.
 
 Settlement is deterministic, from the ruling and the member's record (old strikes and warnings
 decay after the community's decay period):
@@ -118,11 +120,11 @@ class Report:
     bond: u256
     filed_at: u256
     status: str
-    outcome: str                # no_violation | warning | strike | deleted | dismissed
+    outcome: str                # no_violation | warning | strike | deleted | edited | dismissed
     escalated: bool             # a warning that became a strike on the ladder
     llm: bool
     rule_version: u256
-    post_json: str              # {"author", "created_at", "text"} as the validators agreed
+    post_json: str              # {"author", "created_at", "edited_at", "text"} as the validators agreed
     quote: str
     reasons_json: str
     slashed: u256
@@ -202,27 +204,31 @@ def parse_post_url(url: str) -> dict:
     owner, name, number, comment = m.group(1), m.group(2), m.group(3), m.group(4)
     repo = f"{owner}/{name}".lower()
     if comment:
-        return {"repo": repo, "id": f"{repo}#c{comment}",
+        return {"repo": repo, "comment": True, "id": f"{repo}#c{comment}",
                 "url": f"https://github.com/{owner}/{name}/issues/{number}#issuecomment-{comment}",
                 "api": f"https://api.github.com/repos/{owner}/{name}/issues/comments/{comment}"}
-    return {"repo": repo, "id": f"{repo}#{number}", "url": f"https://github.com/{owner}/{name}/issues/{number}",
+    return {"repo": repo, "comment": False, "id": f"{repo}#{number}", "url": f"https://github.com/{owner}/{name}/issues/{number}",
             "api": f"https://api.github.com/repos/{owner}/{name}/issues/{number}"}
 
 
 def parse_post(body: str) -> dict:
-    """GitHub's JSON for an issue or comment -> author, creation time, text."""
+    """GitHub's JSON for an issue or comment -> author, creation time, last edit (0 if none), text."""
+    def stamp(value) -> int:
+        return int(datetime.datetime.strptime(str(value), GITHUB_ISO).replace(tzinfo=datetime.timezone.utc).timestamp())
+
     try:
         data = json.loads(body)
         author = str(data["user"]["login"]).lower()
-        created = int(datetime.datetime.strptime(str(data["created_at"]), GITHUB_ISO)
-                      .replace(tzinfo=datetime.timezone.utc).timestamp())
+        created = stamp(data["created_at"])
+        updated = stamp(data.get("updated_at") or data["created_at"])
     except (ValueError, KeyError, TypeError):
         raise gl.vm.UserError(f"{ERROR_EXTERNAL} the post could not be read as a GitHub issue or comment")
     title = str(data.get("title") or "").strip()
     text = str(data.get("body") or "").replace("\r\n", "\n").strip()
     if title:
         text = f"{title}\n\n{text}".strip()
-    return {"author": author, "created_at": created, "text": text[:MAX_POST_CHARS]}
+    return {"author": author, "created_at": created, "edited_at": updated if updated > created else 0,
+            "text": text[:MAX_POST_CHARS]}
 
 
 def add_version(rules: dict, rule_id: str, text: str, now: int) -> dict:
@@ -327,7 +333,7 @@ def settle(outcome: str, stake: int, bond: int, strikes: int, warnings: int,
     """Money and standing after a ruling. `strikes` and `warnings` are the active counts before it."""
     out = {"final": outcome, "escalated": False, "slash": 0, "removed": False,
            "to_reporter": 0, "to_accused": 0, "add_strike": False, "add_warning": False}
-    if outcome == "deleted":
+    if outcome in ("deleted", "edited"):
         out["to_reporter"] = bond
         return out
     if outcome in ("no_violation", "dismissed"):
@@ -406,6 +412,9 @@ def rule_once(ctx: dict) -> dict:
         return {"outcome": "dismissed", "llm": False, "post": post, "rule_version": 0, "quote": "", "reasons": [why]}
     prompt = build_prompt(ctx["community"], ctx["rule_id"], version["text"], post)
     decided = parse_ruling(gl.nondet.exec_prompt(prompt, response_format="json"), post["text"])
+    if decided["outcome"] == "no_violation" and post["edited_at"] > ctx["filed_at"]:
+        decided = {"outcome": "edited", "quote": "", "reasons": [
+            f"the post was edited on {iso(post['edited_at'])}, after it was reported, and no longer breaks the rule"]}
     return {"llm": True, "post": post, "rule_version": int(version["v"]), **decided}
 
 
@@ -537,6 +546,7 @@ class Hearth(gl.contract.Contract):
         rule_id = str(rule_id).strip()
         _expect(rule_id in book, f"no rule {rule_id[:10]}")
         where = parse_post_url(post_url)
+        _expect(where["comment"], "report a comment: GitHub does not date edits to an issue's own text")
         _expect(where["repo"] in json.loads(h.spaces_json), f"{where['repo']} is not one of this hearth's spaces")
         _expect(int(gl.message.value) == int(h.report_bond), f"send exactly the report bond: {int(h.report_bond)} atto")
         dkey = f"{int(h.id)}:{where['id']}:{rule_id}"
@@ -565,7 +575,8 @@ class Hearth(gl.contract.Contract):
         akey = f"{int(h.id)}:{_hex(r.accused)}"
         a = self.members[akey]
         ctx = {"api": parse_post_url(r.post_url)["api"], "handle": r.accused_handle, "joined_at": int(a.joined_at),
-               "versions": json.loads(h.rules_json)[r.rule_id], "rule_id": r.rule_id, "community": h.name}
+               "versions": json.loads(h.rules_json)[r.rule_id], "rule_id": r.rule_id, "community": h.name,
+               "filed_at": int(r.filed_at)}
 
         def leader():
             return rule_once(ctx)

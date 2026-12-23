@@ -31,7 +31,7 @@ export default function NewHearth({ wallet, onWallet }: Props) {
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const ok = await w.run("Founded.", "create_hearth", [name.trim(), JSON.stringify(written), JSON.stringify(spaces),
+    const ok = await w.run("Started.", "create_hearth", [name.trim(), JSON.stringify(written), JSON.stringify(spaces),
       toWei(stake), toWei(bond), Math.round(Number(slash) * 100), Number(strikes), Number(warnings), Number(decay)]);
     if (ok) window.location.hash = href.home;
   }
@@ -64,8 +64,8 @@ export default function NewHearth({ wallet, onWallet }: Props) {
           <label>Days before they fade<input inputMode="numeric" value={decay} onChange={(e) => setDecay(e.target.value)} /></label>
         </div>
         {problems.length > 0 && <ul className="hint problems">{problems.map((p) => <li key={p}>{p}</li>)}</ul>}
-        {!wallet ? <Connect onWallet={onWallet} why="Connect to found the community." /> : (
-          <div><button type="submit" className="btn btn-primary" disabled={w.busy || problems.length > 0}>Found {name.trim() || "the community"}</button></div>
+        {!wallet ? <Connect onWallet={onWallet} why="Connect to start the community." /> : (
+          <div><button type="submit" className="btn btn-primary" disabled={w.busy || problems.length > 0}>Start {name.trim() || "the community"}</button></div>
         )}
         {w.stage && <p className="stage" role="status">{STAGE_TEXT[w.stage]}…</p>}
         {w.error && <p className="error" role="alert">{w.error}</p>}

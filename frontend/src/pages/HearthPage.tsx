@@ -60,8 +60,10 @@ export default function HearthPage({ id, wallet, onWallet }: Props) {
         <p className="h-spaces">Posts are read from {h.spaces.map((s, i) => <span key={s}>{i ? ", " : ""}<a href={`https://github.com/${s}/issues`} target="_blank" rel="noreferrer">{s}</a></span>)}.</p>
       </header>
 
+      <div className="h-grid">
       <section className="rulebook" aria-labelledby="rules">
         <h2 id="rules">The rules</h2>
+        {!reports && <p className="muted loading">Reading the rulings under each rule…</p>}
         <ol className="rules">
           {h.rules.map((rule) => {
             const cases = byRule(rule.id);
@@ -73,7 +75,7 @@ export default function HearthPage({ id, wallet, onWallet }: Props) {
                   <p className="rule-text">{current.text}</p>
                   {rule.versions.length > 1 && (
                     <details className="versions">
-                      <summary>Amended {rule.versions.length - 1} time{rule.versions.length === 2 ? "" : "s"}; posts are judged by the text in force when they were written</summary>
+                      <summary>Amended {rule.versions.length === 2 ? "once" : `${rule.versions.length - 1} times`}. Older posts are judged by the older text.</summary>
                       <ol>{rule.versions.map((v) => <li key={v.v}><span className="muted">Version {v.v}, from {date(v.from)}:</span> {v.text}</li>)}</ol>
                     </details>
                   )}
@@ -96,6 +98,7 @@ export default function HearthPage({ id, wallet, onWallet }: Props) {
         </ol>
       </section>
 
+      <aside className="h-side">
       <section className="you" aria-labelledby="you">
         <h2 id="you">{mine ? "Your membership" : "Join"}</h2>
         {!wallet && <Connect onWallet={onWallet} why="Connect to join, report a post or ask for a ruling. Every step is a GenLayer transaction." />}
@@ -129,14 +132,14 @@ export default function HearthPage({ id, wallet, onWallet }: Props) {
               Stake {gen(mine.stake)}, {mine.active_strikes} active strike{mine.active_strikes === 1 ? "" : "s"}, {mine.active_warnings} active warning{mine.active_warnings === 1 ? "" : "s"}.
             </p>
             <form className="panel" onSubmit={(e) => { e.preventDefault(); w.run("Reported. Anyone can now ask for the ruling.", "report", [h.id, accused, postUrl.trim(), ruleId, note], h.report_bond); }}>
-              <h3>Report a post</h3>
+              <h3>Report a comment</h3>
               <label>Member
                 <select value={accused} onChange={(e) => setAccused(e.target.value)} required>
                   <option value="">Choose a member</option>
                   {reportable.map((m) => <option key={m.address} value={m.address}>@{m.handle} ({short(m.address)})</option>)}
                 </select>
               </label>
-              <label>Link to the post on GitHub
+              <label>Link to the comment on GitHub
                 <input value={postUrl} onChange={(e) => setPostUrl(e.target.value)} required placeholder={`https://github.com/${h.spaces[0]}/issues/1#issuecomment-…`} />
               </label>
               <label>The rule it breaks
@@ -180,6 +183,8 @@ export default function HearthPage({ id, wallet, onWallet }: Props) {
           ))}
         </ul>
       </section>
+      </aside>
+      </div>
     </main>
   );
 }

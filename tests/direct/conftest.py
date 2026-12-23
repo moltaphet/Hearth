@@ -1,7 +1,7 @@
 """Hearth direct-mode test helpers (genlayer-test 0.30.x).
 
 GitHub is mocked with the JSON shapes of the live REST API: an issue comment is
-{"user": {"login": ...}, "created_at": "2026-12-01T10:00:00Z", "body": ...}; an issue adds a
+{"user": {"login": ...}, "created_at": "2026-12-01T10:00:00Z", "updated_at": ..., "body": ...}; an issue adds a
 "title"; a deleted post answers HTTP 404 and a rate limit 403.
 """
 import datetime
@@ -52,9 +52,9 @@ def comment_api(cid: int, space=SPACE) -> str:
     return f"https://api.github.com/repos/{space}/issues/comments/{cid}"
 
 
-def mock_comment(vm, cid: int, login: str, ts: int, body: str, space=SPACE) -> None:
+def mock_comment(vm, cid: int, login: str, ts: int, body: str, space=SPACE, edited=None) -> None:
     vm.mock_web(rf"^{re.escape(comment_api(cid, space))}$",
-                {"status": 200, "body": json.dumps({"id": cid, "user": {"login": login}, "created_at": iso(ts),
+                {"status": 200, "body": json.dumps({"id": cid, "user": {"login": login}, "created_at": iso(ts), "updated_at": iso(edited or ts),
                                                     "body": body})})
 
 

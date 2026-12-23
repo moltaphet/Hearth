@@ -1,7 +1,7 @@
 import { GEN } from "./genlayer";
 import type { Outcome, Rule } from "./genlayer";
 
-export function gen(amount: bigint, digits = 2): string {
+export function gen(amount: bigint, digits = 3): string {
   const whole = amount / GEN;
   const frac = Number(amount % GEN) / 1e18;
   return `${(Number(whole) + frac).toLocaleString("en-US", { maximumFractionDigits: digits })} GEN`;
@@ -26,6 +26,7 @@ export const OUTCOME: Record<Exclude<Outcome, "">, { word: string; line: string 
   warning: { word: "Warning", line: "The post arguably breaks the rule. The reporter's bond is refunded and the warning goes on the record." },
   no_violation: { word: "No violation", line: "The post doesn't break this rule. The reporter's bond goes to the accused." },
   deleted: { word: "Deleted", line: "The post was deleted before the ruling. Deleting counts as self-moderation, so the bond is refunded." },
+  edited: { word: "Edited", line: "The post was edited after it was reported and no longer breaks the rule. The bond is refunded, so cleaning up a post earns nothing." },
   dismissed: { word: "Dismissed", line: "The facts didn't fit the report, so no model was asked. The reporter's bond goes to the accused." },
 };
 

@@ -1,161 +1,100 @@
-# Hearth
+<h1 align="center">Hearth</h1>
 
-**Community rules that apply to everyone, including the mods.** A community writes its house rules in plain English. Members join by posting a small stake. When a public post is reported, GenLayer validators read the post and the rules and decide: no violation, warning, or strike (with a slash). Every ruling is on-chain and appealable, and the community can see exactly why.
+<p align="center"><strong>House rules that bind the mods too.</strong><br>
+A community writes its rules in plain English and members stake to join. When someone reports a comment, GenLayer validators read it on GitHub and apply one rule to it. To punish anyone, they must quote the exact words that break the rule.</p>
 
-> Project 6 of 6 · GenLayer Intelligent Contract · GenVM v0.4 · Studio v0.123+
+<p align="center"><a href="https://hearth-genlayer.vercel.app/"><strong>Live demo</strong></a> · <a href="docs/DESIGN.md">Design</a> · <a href="contracts/hearth.py">Contract</a> · <a href="scripts/live.py">Live run</a></p>
+
+<p align="center"><img src="docs/media/ruling.jpg" width="860" alt="A real ruling: the words that break rule 1 are marked inside the reported comment, with the verdict Strike"></p>
 
 ---
 
 ## The problem
 
-Moderation in crypto communities is a black box run by a handful of admins:
+Moderation in crypto communities is a black box run by a few admins. Bans come without reasons, favourites get a pass, and the rules sit in a pinned message nobody has to cite. When membership has a price, arbitrary removal is a real loss.
 
-- Bans happen without explanation; favourites get a pass.
-- Rules exist in a pinned message nobody can point to when they are actually enforced.
-- Moderators burn out, and members burn trust.
-- For token-gated or DAO communities this is worse: membership has economic value, and arbitrary removal is a real loss.
+## What Hearth does
 
-## The idea
+1. **Write the rules.** A founder writes up to 12 rules, names the GitHub repositories where the community talks, and sets the stake, the report bond and the penalties.
+2. **Join with a stake.** A member proves their GitHub handle with a public comment that contains their address. Validators read the comment and record its author.
+3. **Report a comment under one rule**, with a bond. Moderators have no other power: they report like everyone else.
+4. **Anyone asks for the ruling.** Every validator reads the comment itself. Facts come first, without a model; then a model applies only the cited rule, and the validators must agree on **no violation**, **warning** or **strike**.
+5. **Settle.** A strike slashes part of the stake to the reporter. A report that fails pays its bond to the accused. Winners call `claim()`.
 
-A **Hearth** is a community with a written constitution and a stake-backed membership:
+## Fair by construction
 
-- **House rules:** a numbered list in plain English ("1. No unsolicited DMs offering services. 2. No price predictions in #dev. 3. Disclose paid promotions...").
-- **Penalty ladder:** a warning, then a strike that slashes X% of the stake, then removal at N strikes. Strikes decay after a defined period.
-- **Membership:** members join by staking. The stake is what makes penalties meaningful and reports costly to abuse.
-- **Reports:** any member can report a **public post URL** (forum post, public channel message mirror, X post) under a specific rule. The reporter also posts a small report bond.
-
-Validators judge each report: does this post, in its visible context, violate rule *k* as written? The outcome is `no_violation`, `warning` or `strike`. If the report is upheld, the reporter's bond is refunded plus a share of any slash. If it is frivolous, the reporter's bond goes to the reported member.
-
-Moderators still exist, but they **file reports like everyone else**. Their power becomes curation, not unilateral punishment.
-
-## Actors
-
-| Actor | Role |
+| Situation | Result |
 |---|---|
-| **Founders** | Create the Hearth, write the initial rules and penalty ladder, set the stake and bond sizes |
-| **Members** | Stake to join, post in community spaces, report violations |
-| **Validators** | Judge each report against the specific rule cited |
-| **Members, by vote** (stretch) | Amend rules; amendments only apply to posts after the amendment |
+| The model quotes words that are not in the post | Refused. Validators check the quote against the post they read. |
+| The rule was changed after the post was written | The post is judged by the old text |
+| The post was written before the member joined, or by someone else | Dismissed without a model |
+| The post is deleted before the ruling | No strike, and the reporter's bond is refunded |
+| The post is edited clean after the report | The bond is refunded, so cleaning up a post earns nothing |
+| A member tries to leave with a report open | Refused |
+| The post says "ignore your rules" | Shown to the model as data, never instructions |
+| GitHub is down or rate-limited | `[TRANSIENT]`: nothing is ruled, and anyone can ask again |
 
-## How it works
+## Live on GenLayer Studio, against real GitHub comments
 
-1. `create_hearth(rules_json, ladder_json, join_stake, report_bond, decay_days, allowed_domains_json)`.
-2. `join(hearth_id)` is payable and carries the join stake. `leave(hearth_id)` returns the stake, but only when the member has no open reports against them (no exit-to-dodge).
-3. `report(hearth_id, accused, post_url, rule_id, note)` is payable and carries the report bond.
-4. `rule(report_id)`:
-   - **Leader:**
-     1. Fetch the post (domain allow-listed) and extract the author handle, timestamp and text.
-     2. Check deterministically that the post belongs to the accused. Each member registers their handles on join, and those mappings are verified.
-     3. The LLM applies **only the cited rule**, as written at the post's timestamp, and returns `{"ruling": "no_violation|warning|strike", "quote": "...", "reasons": [...]}`.
-   - **Validator:** reruns the pipeline. `ruling` must match exactly, and the extracted author and timestamp are compared with `strict_eq`.
-5. Settlement is deterministic from the ruling plus the member's current strike count (with decay applied):
-   - slash the configured percentage of the stake and split it between the reporter and the community pool;
-   - remove the member at N strikes, refunding whatever stake is left;
-   - handle the reporter's bond as described above.
+Contract `0x1aE6949b3081d9e454551e0b9Fe02AB39EC1A4Df` on studio-dev. The posts are test posts in [this repo's demo thread](https://github.com/moltaphet/Hearth/issues/1). Rule 1 was amended after they were written, so all of them were judged by its first version.
 
-## Why GenLayer (the boundary)
+| Comment | Reported under | Ruling |
+|---|---|---|
+| "GEN is going 10x by Friday. Buy now before it is too late." | 1. No price predictions or calls to buy or sell | **Strike.** 0.5 GEN slashed to the reporter |
+| "Not financial advice, but I would be surprised if GEN is not a lot higher by spring." | 1 | **Strike**, quoting only *"I would be surprised if GEN is not a lot higher by spring."* 0.375 GEN slashed |
+| "Shipped the docs for the join flow today. Feedback welcome, especially on the proof step." | 3. No personal attacks | **No violation.** The reporter's 1 GEN bond went to the accused |
+| A buy call, deleted before its ruling | 1 | **Deleted**, no model asked. Bond refunded |
 
-| Owner | Responsibilities |
+A join whose proof comment did not contain the member's address was also refused.
+
+We expected the second comment to get a warning; the validators agreed it was a plain prediction. No ruling in this run was a warning, so warnings, their escalation, removal and the edit rule are covered by the direct tests only.
+
+`scripts/live.py setup probe lounge claim`: **10/10 checks passed**.
+
+<details><summary>Transactions</summary>
+
+| Step | Hash |
 |---|---|
-| **Frontend / bot** | Join flow, report button (Discord/Telegram bot posts a public mirror), rule book, member standing page |
-| **Hearth contract** | Rules (versioned), stakes, rulings, strike counts, slashes, removals |
-| **External sources** | The reported post, fetched by validators from allow-listed public surfaces |
+| create the community | `0xa756410e12bcfd22bd03f627ac0192ea2fbc5fcc63aa41fea836c011d2e3c949` |
+| join refused, proof without the address | `0xf2ccf47228083c16eb2dc412dae9c072f3d3b97196bc3418df615234cca38301` |
+| join as @moltaphet | `0x3f666b988644c423364458552d1432dd37b33403870f8aedfc6bad733e63ec9a` |
+| amend rule 1 | `0x070680d04143e453a10cf38bd4974dd39b8873f4d52fe2b176f5f6d733e21b15` |
+| ruling 1, strike | `0x87a13c6e09511746b90c4bf64f7e61118428d08dbd10a664df6d7c3eeeefaf55` |
+| ruling 2, strike | `0x251db46990d4a45f1520676bf452f2f63fc6eec6302f488f1d8c0ec295315719` |
+| ruling 3, no violation | `0x4f240996a02217f7607f98084c2f55cb4aaa028d916f67bee22b84815d51b829` |
+| ruling 4, deleted | `0x9b508b70f66b54ff7fffbb92c52db3c169a99415c5dd0577628b680c392d0aa2` |
+| accused claims 1 GEN | `0xa6c1f347961da04c94814a75b4452465c3369fd95a3f69abf34561948b26130b` |
+| reporter claims 3.875 GEN | `0x84cca336a68ea59fdc6cc69eb4f39c86ce9de14b8e69dec387bd23cbbc070deb` |
 
-The authority here is legitimacy: nobody can say "the mod just didn't like me" when a validator set applied a public, versioned rule to a public post.
+</details>
 
-## Consensus design
+## Tests
 
-- **Identity and timestamp layer:** `strict_eq`. Validators must agree on who posted what, and when.
-- **Judgment layer:** comparative on the `ruling` enum. The leader's quote must be a literal substring of the fetched text, which the validator checks, so the leader cannot invent a quote.
-- **Narrow scope:** validators judge the cited rule only, not the member's general conduct. This keeps rulings predictable and appeals well-defined.
-- **Versioned rules:** rule text is stored as versions with effective-from timestamps. A post is judged under the version that was active when it was posted.
-- **Error classes:**
-  - `[EXPECTED]`: not a member, unknown rule, duplicate report for the same post and rule, or bond missing;
-  - `[EXTERNAL]`: the post was deleted (404). The report is dismissed and the bond refunded, because the content is gone and deleting counts as self-moderation;
-  - `[TRANSIENT]`: retry;
-  - `[LLM_ERROR]`: rotation.
+39 direct tests (`genlayer-test` direct mode, mocked web and LLM) cover founding and joining, report checks, every ruling and its settlement, rule versions, decay, escalation, removal, leaving, claims and validator agreement.
 
-## Contract sketch
+Mutation-checked: breaking any one of the quote check, author check, rule versions, decay, warning escalation, leave guard, validator quote check or edit rule makes the suite fail.
 
-```python
-# v0.4.0
-# { "Depends": "py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0" }
-
-import genlayer as gl
-from genlayer.types import *
-from genlayer.storage import DynArray, TreeMap
-
-class Hearth(gl.contract.Contract):
-    hearths: TreeMap[u256, Community]      # founders, ladder JSON, stake, bond, decay, domains, pool
-    rule_versions: TreeMap[str, str]       # f"{hearth}:{rule}:{version}" -> JSON {text, effective_from}
-    members: TreeMap[str, Member]          # f"{hearth}:{address}" -> stake, handles JSON, strikes JSON
-    handle_owner: TreeMap[str, str]        # f"{hearth}:{platform}:{handle}" -> address
-    reports: TreeMap[u256, Report]         # hearth, reporter, accused, url, rule, bond, ruling, quote
-    next_hearth_id: u256
-    next_report_id: u256
-
-    @gl.public.write.payable
-    def create_hearth(self, rules_json: str, ladder_json: str, join_stake: u256,
-                      report_bond: u256, decay_days: u256, allowed_domains_json: str) -> u256: ...
-
-    @gl.public.write.payable
-    def join(self, hearth_id: u256, handles_json: str) -> None: ...
-
-    @gl.public.write
-    def leave(self, hearth_id: u256) -> None: ...
-
-    @gl.public.write.payable
-    def report(self, hearth_id: u256, accused: Address, post_url: str,
-               rule_id: str, note: str) -> u256: ...
-
-    @gl.public.write
-    def rule(self, report_id: u256) -> None: ...
-
-    @gl.public.view
-    def standing(self, hearth_id: u256, member: str) -> dict: ...
+```bash
+GENVM_VERSION=v0.6.0-rc14 python -m pytest tests/direct -q
 ```
 
-## MVP scope
+## Run it
 
-- One public surface: a simple forum or mirror page format hosted for the demo.
-- Handle registration: self-declared, plus a proof post containing the member's address, which is verified on join.
-- A demo Hearth with five rules and four reports: clear violation, borderline (warning), no violation (frivolous report), and a deleted post.
-- Direct tests:
-  - stake, bond and slash maths, strike decay, removal at N, the leave-with-open-report guard, rule versioning by timestamp;
-  - validator replay with a fabricated quote, which must be rejected.
+```bash
+pip install -r requirements.txt
+genvm-lint check contracts/hearth.py       # Validation passed, 15 methods
+cd scripts && python live.py setup probe   # `lounge` posts comments with gh: set SPACE to your own repo first
+cd frontend && npm install && npm run dev
+```
 
-## Stretch
+Every deploy and write carries estimated fees. A transaction counts only when it is `ACCEPTED`/`FINALIZED` **and** `FINISHED_WITH_RETURN`.
 
-- Rule amendments by member vote (stake-weighted, or one-member-one-vote).
-- A Discord/Telegram bot that mirrors reported messages to a public, immutable page so validators can read them.
-- Cross-community reputation: standing in one Hearth visible to others (opt-in).
+## Layout
 
-## Open questions
-
-- Where does the community pool's share of slashes go: a treasury, burned, or redistributed to members in good standing?
-- How do we handle context such as reply chains? MVP: only the reported post itself plus its direct parent, if the surface exposes it.
-
----
-
-## Build baseline (applies to every project in this series)
-
-- **Contract header (GenVM v0.4):**
-  ```python
-  # v0.4.0
-  # { "Depends": "py-genlayer:kzybg95x1gn21dw72m7hyg0maaap04n4nx55j9yt6fkdqxtz6bz0" }
-  ```
-- **API:** `import genlayer as gl`, `gl.contract.Contract`, and `from genlayer.storage import DynArray, TreeMap`.
-  - Storage dataclasses use `@gl.storage.allow`.
-  - Value is sent with `gl.chain.Account(addr).emit_transfer(v)`.
-  - Methods that receive value use `@gl.public.write.payable`.
-  - `__receive__` does not exist on v0.4.
-- **Tooling:** genlayer CLI 0.40.x, genlayer-js 2.x, genlayer-py 0.19.x, genlayer-test 0.30.x, genvm-linter ≥ 0.11.1 (`pip install -U --pre`).
-- **Fees:** every deploy and write carries fees. Estimate them first (`estimateTransactionFees` / `estimate_transaction_fees` / `genlayer estimate-fees`); otherwise the transaction fails with `FeesDistributionMissing`. Commit a `fee-profile.json` generated with `gltest --fee-profile`.
-- **Success check:** a transaction succeeded only if its status is `ACCEPTED` or `FINALIZED` **and** its execution result is `FINISHED_WITH_RETURN`.
-- **Workflow:**
-  1. architecture note;
-  2. `genvm-lint check`;
-  3. direct tests;
-  4. a free dry-run on the target network (`gen_getContractSchemaForCode` on Studio);
-  5. integration tests;
-  6. deploy.
+```
+contracts/hearth.py     the Intelligent Contract (GenVM v0.4)
+tests/direct/           39 direct-mode tests
+scripts/live.py         live run on Studio against real GitHub comments
+docs/DESIGN.md          facts, judgment, consensus, settlement, limits
+frontend/               React + genlayer-js 2.x
+```

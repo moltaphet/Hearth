@@ -28,36 +28,40 @@ export default function Home() {
   }, []);
 
   return (
-    <main>
+    <main className="home">
       <section className="hero">
-        <h1>House rules that bind the mods too.</h1>
-        <p className="lede">
-          A community writes its rules in plain English and members stake to join. When someone reports a post,
-          GenLayer validators read it on GitHub and apply only the rule it was reported under. To punish anyone, they
-          have to quote the exact words that break the rule.
-        </p>
-        <div className="actions">
-          <a className="btn btn-primary" href={featured ? href.hearth(featured.h.id) : href.found}>{featured ? "Read the demo rulebook" : "Found a community"}</a>
-          <a className="btn-text" href="#how">How a report is ruled</a>
+        <div className="wrap hero-grid">
+          <h1>House rules that bind the mods too.</h1>
+          <div>
+            <p className="lede">
+              A community writes its rules in plain English and members stake to join. When someone reports a comment,
+              GenLayer validators read it on GitHub and rule on it. To punish anyone, they must quote the exact words
+              that break the rule.
+            </p>
+            <div className="actions">
+              <a className="btn btn-light" href={featured ? href.hearth(featured.h.id) : href.found}>{featured ? "Read the demo rulebook" : "Start a community"}</a>
+              <a className="btn-text" href="#how" onClick={(e) => { e.preventDefault(); document.getElementById("how")?.scrollIntoView({ behavior: "smooth" }); }}>How a report is ruled</a>
+            </div>
+          </div>
         </div>
       </section>
 
-      {featured && (
-        <section className="featured" aria-labelledby="featured">
-          <h2 id="featured">A real ruling from {featured.h.name}</h2>
-          <Case r={featured.r} h={featured.h} />
-          <p className="featured-link"><a href={href.report(featured.r.id)}>Read the whole case</a></p>
-        </section>
-      )}
+      <div className="wrap">
+      <section className="featured" aria-label="A real ruling">
+        {featured
+          ? <><Case r={featured.r} h={featured.h} />
+              <p className="featured-link">A real ruling from {featured.h.name}. <a href={href.report(featured.r.id)}>See who was paid</a></p></>
+          : <div className="case case-wait"><p className="muted">{error ? "The latest ruling could not be read." : hearths ? "The first ruling will appear here." : "Reading the latest ruling from GenLayer…"}</p></div>}
+      </section>
 
       <section className="communities" aria-labelledby="communities">
         <div className="section-head">
           <h2 id="communities">Communities</h2>
-          <a href={href.found}>Found one</a>
+          <a href={href.found}>Start a community</a>
         </div>
         {error && <p className="error" role="alert">The communities could not be read from GenLayer: {error}. Reload to try again.</p>}
         {!hearths && !error && <p className="muted">Reading communities from GenLayer…</p>}
-        {hearths?.length === 0 && <p className="muted">No community has been founded yet. <a href={href.found}>Found the first one.</a></p>}
+        {hearths?.length === 0 && <p className="muted">There are no communities yet. <a href={href.found}>Start the first one.</a></p>}
         <ul className="hearth-list">
           {hearths?.map((h) => (
             <li key={h.id}>
@@ -75,12 +79,13 @@ export default function Home() {
         <h2 id="how-title">How a report is ruled</h2>
         <ol className="steps">
           <li><b>A member reports a post under one rule</b> and puts up a small bond. Moderators file reports the same way; nobody can punish on their own.</li>
-          <li><b>Validators read the post on GitHub.</b> A deleted post ends the report with the bond refunded. A post by someone else, written before the member joined, or older than the rule is dismissed without asking a model.</li>
+          <li><b>Validators read the post on GitHub.</b> If it was deleted, or edited clean after the report, the bond is refunded. A post by someone else, written before the member joined, or older than the rule is dismissed without asking a model.</li>
           <li><b>They judge it under the rule as it read when it was written.</b> Rules can be amended, but never reach back.</li>
           <li><b>Each validator's model picks no violation, warning or strike,</b> and they have to agree. A warning or strike must quote words that are really in the post.</li>
           <li><b>Settlement follows the community's ladder.</b> A strike slashes part of the stake to the reporter; enough warnings become a strike; enough strikes remove the member. A report that fails pays its bond to the accused.</li>
         </ol>
       </section>
+      </div>
     </main>
   );
 }

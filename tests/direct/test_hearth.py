@@ -131,7 +131,7 @@ def test_strike_slashes_the_stake_to_the_reporter(contract, direct_vm, direct_ow
     r = contract.get_report(rid)
     assert r["status"] == "RULED" and r["outcome"] == "strike" and r["llm"] is True and r["rule_version"] == 1
     assert r["quote"] == "GEN goes 10x by Friday, buy now" and r["reasons"] == ["a price call"]
-    assert r["post"] == {"author": ALICE, "created_at": POSTED, "text": SHILL}
+    assert r["post"] == {"author": ALICE, "created_at": POSTED, "edited_at": 0, "text": SHILL}
     slash = STAKE // 4
     assert r["slashed"] == str(slash) and r["removed"] is False
     m = contract.standing(1, hexof(direct_alice))
@@ -183,6 +183,46 @@ def test_deleted_post_is_dismissed_and_the_bond_refunded(contract, direct_vm, di
     assert r["llm"] is False and r["post"] is None and "self-moderation" in r["reasons"][0]
     assert contract.claimable_of(hexof(direct_bob)) == str(BOND)
     assert contract.standing(1, hexof(direct_alice))["open_against"] == 0
+
+
+def test_cleaning_up_a_reported_post_does_not_win_the_bond(contract, direct_vm, direct_owner, direct_alice, direct_bob):
+    setup_community(direct_vm, contract, direct_owner, direct_alice, direct_bob)
+    rid = file(direct_vm, contract, direct_alice, direct_bob)               # filed at T0
+    direct_vm.clear_mocks()
+    mock_comment(direct_vm, 1, ALICE, POSTED, "Have a nice day.", edited=POSTED + 600)
+    mock_ruling(direct_vm, "no_violation")
+    assert rule_at(direct_vm, contract, rid) == "edited"
+    assert "after it was reported" in contract.get_report(rid)["reasons"][0]
+    assert contract.claimable_of(hexof(direct_bob)) == str(BOND)
+    assert contract.claimable_of(hexof(direct_alice)) == "0"
+    assert direct_vm.run_validator() is True
+
+
+def test_an_edited_post_that_still_breaks_the_rule_is_punished(contract, direct_vm, direct_owner, direct_alice, direct_bob):
+    setup_community(direct_vm, contract, direct_owner, direct_alice, direct_bob)
+    rid = file(direct_vm, contract, direct_alice, direct_bob)
+    direct_vm.clear_mocks()
+    mock_comment(direct_vm, 1, ALICE, POSTED, SHILL + " Edited.", edited=POSTED + 600)
+    mock_ruling(direct_vm, "strike", quote="buy now")
+    assert rule_at(direct_vm, contract, rid) == "strike"
+
+
+def test_an_edit_made_before_the_report_changes_nothing(contract, direct_vm, direct_owner, direct_alice, direct_bob):
+    setup_community(direct_vm, contract, direct_owner, direct_alice, direct_bob)
+    warp(direct_vm, POSTED + HOUR)
+    mock_comment(direct_vm, 1, ALICE, POSTED, "Docs are up.", edited=POSTED + 600)
+    rid = report(direct_vm, contract, direct_bob, direct_alice, 1)
+    mock_ruling(direct_vm, "no_violation")
+    assert rule_at(direct_vm, contract, rid, POSTED + 2 * HOUR) == "no_violation"
+    assert contract.claimable_of(hexof(direct_alice)) == str(BOND)
+
+
+def test_only_comments_can_be_reported(contract, direct_vm, direct_owner, direct_alice, direct_bob):
+    setup_community(direct_vm, contract, direct_owner, direct_alice, direct_bob)
+    direct_vm.sender, direct_vm.value = direct_bob, BOND
+    with direct_vm.expect_revert("report a comment"):
+        contract.report(1, hexof(direct_alice), f"https://github.com/{SPACE}/issues/1", "1", "")
+    direct_vm.value = 0
 
 
 def test_someone_elses_post_is_dismissed_without_a_model(contract, direct_vm, direct_owner, direct_alice, direct_bob):
@@ -329,7 +369,7 @@ def test_validator_rejects_a_leader_who_invents_a_quote(contract, direct_vm, dir
     rid = file(direct_vm, contract, direct_alice, direct_bob)
     mock_ruling(direct_vm, "strike", quote="buy now")
     rule_at(direct_vm, contract, rid)
-    honest = {"outcome": "strike", "llm": True, "post": {"author": ALICE, "created_at": POSTED, "text": SHILL},
+    honest = {"outcome": "strike", "llm": True, "post": {"author": ALICE, "created_at": POSTED, "edited_at": 0, "text": SHILL},
               "rule_version": 1, "quote": "buy now", "reasons": ["x"]}
     assert direct_vm.run_validator(leader_result=honest) is True
     assert direct_vm.run_validator(leader_result={**honest, "quote": "I will dump on you all"}) is False
