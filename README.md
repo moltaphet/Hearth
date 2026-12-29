@@ -16,7 +16,7 @@ Moderation in crypto communities is a black box run by a few admins. Bans come w
 ## What Hearth does
 
 1. **Write the rules.** A founder writes up to 12 rules, names the GitHub repositories where the community talks, and sets the stake, the report bond and the penalties.
-2. **Join with a stake.** A member proves their GitHub handle with a public comment that contains their address. Validators read the comment and record its author.
+2. **Join with a stake.** A member proves their GitHub handle with a public comment holding one exact line: the hearth's name and their address. Validators read the comment and record its author.
 3. **Report a comment under one rule**, with a bond. Moderators have no other power: they report like everyone else.
 4. **Anyone asks for the ruling.** Every validator reads the comment itself. Facts come first, without a model; then a model applies only the cited rule, and the validators must agree on **no violation**, **warning** or **strike**.
 5. **Settle.** A strike slashes part of the stake to the reporter. A report that fails pays its bond to the accused. Winners call `claim()`.
@@ -26,6 +26,10 @@ Moderation in crypto communities is a black box run by a few admins. Bans come w
 | Situation | Result |
 |---|---|
 | The model quotes words that are not in the post | Refused. Validators check the quote against the post they read. |
+| The violation is buried deep in a long post | Seen. Validators read the whole post; the report keeps the part around the quote, plus the length and hash. |
+| Someone uses another person's comment as a proof | Refused: a quoted reply, a mention or an edited comment does not count |
+| A removed member comes back with a new wallet | Refused: a handle stays with its first address |
+| Validators cannot rule for 30 days | Anyone can close the report; the bond goes back and nobody is judged |
 | The rule was changed after the post was written | The post is judged by the old text |
 | The post was written before the member joined, or by someone else | Dismissed without a model |
 | The post is deleted before the ruling | No strike, and the reporter's bond is refunded |
@@ -70,7 +74,7 @@ We expected the second comment to get a warning; the validators agreed it was a 
 
 ## Tests
 
-39 direct tests (`genlayer-test` direct mode, mocked web and LLM) cover founding and joining, report checks, every ruling and its settlement, rule versions, decay, escalation, removal, leaving, claims and validator agreement.
+48 direct tests (`genlayer-test` direct mode, mocked web and LLM) cover founding and joining, report checks, every ruling and its settlement, rule versions, decay, escalation, removal, leaving, claims, long posts, handle proofs, expiry and validator agreement.
 
 Mutation-checked: breaking any one of the quote check, author check, rule versions, decay, warning escalation, leave guard, validator quote check or edit rule makes the suite fail.
 
@@ -82,7 +86,7 @@ GENVM_VERSION=v0.6.0-rc14 python -m pytest tests/direct -q
 
 ```bash
 pip install -r requirements.txt
-genvm-lint check contracts/hearth.py       # Validation passed, 15 methods
+genvm-lint check contracts/hearth.py       # Validation passed, 16 methods
 cd scripts && python live.py setup probe   # `lounge` posts comments with gh: set SPACE to your own repo first
 cd frontend && npm install && npm run dev -- --mode production
 ```
@@ -93,7 +97,7 @@ Every deploy and write carries estimated fees. A transaction counts only when it
 
 ```
 contracts/hearth.py     the Intelligent Contract (GenVM v0.4)
-tests/direct/           39 direct-mode tests
+tests/direct/           48 direct-mode tests
 scripts/live.py         live run on Studio against real GitHub comments
 docs/DESIGN.md          facts, judgment, consensus, settlement, limits
 frontend/               React + genlayer-js 2.x

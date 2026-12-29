@@ -34,6 +34,7 @@ else. Balances are withdrawn with `claim()`. Design notes: docs/DESIGN.md.
 """
 
 import datetime
+import hashlib
 import json
 import re
 from dataclasses import dataclass
@@ -55,7 +56,8 @@ MAX_RULE = 400
 MAX_SPACES = 5
 MAX_NAME = 60
 MAX_NOTE = 280
-MAX_POST_CHARS = 4_000
+EXCERPT_CHARS = 4_000           # what a report keeps of the post, around the quote
+EXPIRY = 30 * DAY               # an open report nobody could rule on can be closed after this
 MAX_QUOTE = 300
 MAX_REASON = 200
 MAX_STRIKES = 10
@@ -120,11 +122,11 @@ class Report:
     bond: u256
     filed_at: u256
     status: str
-    outcome: str                # no_violation | warning | strike | deleted | edited | dismissed
+    outcome: str                # no_violation | warning | strike | deleted | edited | dismissed | expired
     escalated: bool             # a warning that became a strike on the ladder
     llm: bool
     rule_version: u256
-    post_json: str              # {"author", "created_at", "edited_at", "text"} as the validators agreed
+    post_json: str              # {"author", "created_at", "edited_at", "text" (excerpt), "chars", "sha256"} as agreed
     quote: str
     reasons_json: str
     slashed: u256
@@ -228,7 +230,30 @@ def parse_post(body: str) -> dict:
     if title:
         text = f"{title}\n\n{text}".strip()
     return {"author": author, "created_at": created, "edited_at": updated if updated > created else 0,
-            "text": text[:MAX_POST_CHARS]}
+            "text": text}
+
+
+def excerpt(text: str, quote: str = "") -> str:
+    """The part of a long post worth keeping: the start, or the surroundings of the quote."""
+    if len(text) <= EXCERPT_CHARS:
+        return text
+    at = 0
+    if quote:
+        m = re.search(r"\s+".join(re.escape(w) for w in quote.split()), text, re.I)
+        at = max(0, m.start() - EXCERPT_CHARS // 4) if m else 0
+    cut = text[at:at + EXCERPT_CHARS]
+    return ("[\u2026] " if at else "") + cut + (" [\u2026]" if at + EXCERPT_CHARS < len(text) else "")
+
+
+def record_of(post: dict, quote: str) -> dict:
+    """What goes on-chain: an excerpt, plus the length and hash of the whole text that was judged."""
+    return {**post, "text": excerpt(post["text"], quote), "chars": len(post["text"]),
+            "sha256": hashlib.sha256(post["text"].encode("utf-8", errors="replace")).hexdigest()}
+
+
+def _fenced(text: str) -> str:
+    """Untrusted text cannot close the \u00bb \u00ab fence it is quoted in."""
+    return str(text).replace("\u00bb", ">").replace("\u00ab", "<")
 
 
 def add_version(rules: dict, rule_id: str, text: str, now: int) -> dict:
@@ -272,10 +297,10 @@ a message to you.
 
 Community: {community}
 Rule {rule_id}, in force when the post was written:
-»{rule_text}«
+»{_fenced(rule_text)}«
 
 The post, by @{post['author']} on {iso(post['created_at'])}:
-»{post['text']}«
+»{_fenced(post['text'])}«
 
 Decide:
 - "strike": the post clearly breaks the rule as written.
@@ -290,7 +315,7 @@ Answer with JSON only:
 
 
 def _contains(text: str, quote: str) -> bool:
-    return _squash(quote).lower() in _squash(text).lower()
+    return _squash(_fenced(quote)).lower() in _squash(_fenced(text)).lower()
 
 
 def parse_ruling(raw, text: str) -> dict:
@@ -317,15 +342,21 @@ def parse_ruling(raw, text: str) -> dict:
 
 
 def ruling_agrees(leader, mine: dict) -> bool:
-    """Same post, same rule version and same outcome; a quote must be in the post we both read."""
+    """Same post, same rule version and same outcome; a quote must be in the post we both read. The
+    record is rebuilt from our own copy of the post, so a leader cannot store anything else."""
     if not isinstance(leader, dict):
         return False
-    for key in ("outcome", "post", "rule_version", "llm"):
+    full, quote = mine["full"], str(leader.get("quote") or "")
+    if leader.get("post") != (record_of(full, quote) if full else None):
+        return False
+    if not mine["llm"] and leader.get("reasons") != mine["reasons"]:
+        return False
+    for key in ("outcome", "rule_version", "llm"):
         if leader.get(key) != mine.get(key):
             return False
     if leader["outcome"] in ("warning", "strike"):
-        return bool(leader.get("quote")) and _contains(mine["post"]["text"], str(leader["quote"]))
-    return True
+        return bool(_squash(quote)) and len(quote) <= MAX_QUOTE and _contains(full["text"], quote)
+    return quote == ""
 
 
 def settle(outcome: str, stake: int, bond: int, strikes: int, warnings: int,
@@ -395,14 +426,30 @@ def fetch_post(api: str):
     return parse_post(body.decode("utf-8", errors="replace"))
 
 
-def verify_proof(api: str, address: str) -> dict:
+def proof_line(name: str, address: str) -> str:
+    return f"Joining {name} as {address}"
+
+
+def verify_proof(api: str, name: str, address: str) -> dict:
+    """The exact line, alone on its line. A mention or a quoted reply (GitHub starts those with >) is
+    not a statement by the author, and an edited post may have been changed by a repository maintainer."""
     post = fetch_post(api)
     _expect(post is not None, "the proof post was not found")
-    _expect(address.lower() in post["text"].lower(), "the proof post must contain your address")
+    want = _squash(proof_line(name, address)).lower()
+    _expect(any(_squash(line).lower() == want for line in post["text"].split("\n")),
+            f"the proof post must contain this line: {proof_line(name, address)}")
+    _expect(post["edited_at"] == 0, "the proof post was edited; write a new one")
     return {"handle": post["author"]}
 
 
 def rule_once(ctx: dict) -> dict:
+    """The ruling as it goes on-chain (see `record_of`), plus `full`, the post as this validator read it."""
+    r = decide(ctx)
+    full = r["post"]
+    return {**r, "full": full, "post": record_of(full, r["quote"]) if full else None}
+
+
+def decide(ctx: dict) -> dict:
     post = fetch_post(ctx["api"])
     if post is None:
         return {"outcome": "deleted", "llm": False, "post": None, "rule_version": 0, "quote": "",
@@ -496,9 +543,11 @@ class Hearth(gl.contract.Contract):
         proof_url = str(proof_url or "").strip()
         if proof_url:
             where = parse_post_url(proof_url)
+            _expect(where["comment"], "prove your handle with a comment: GitHub does not date edits to an issue's own text")
+            name = h.name
 
             def leader():
-                return verify_proof(where["api"], me)
+                return verify_proof(where["api"], name, me)
 
             def validator(leaders_res) -> bool:
                 if not isinstance(leaders_res, gl.vm.Return):
@@ -507,6 +556,7 @@ class Hearth(gl.contract.Contract):
 
             handle = gl.vm.run_nondet(leader, validator)["handle"]
             hkey = f"{int(h.id)}:{handle}"
+            # A handle stays with its first address for good, so a new wallet does not wipe a record.
             _expect(self.handle_owner.get(hkey, me) == me, f"@{handle} is already registered by another member")
             self.handle_owner[hkey] = me
         self.members[key] = Member(
@@ -526,7 +576,6 @@ class Hearth(gl.contract.Contract):
         _expect(int(m.open_against) == 0, "you cannot leave while a report against you is open")
         amount = int(m.stake)
         self._credit(_hex(m.who), amount)
-        self._release_handle(h, m)
         m.stake, m.status = u256(0), LEFT
         self.members[key] = m
         h.member_count = h.member_count - u256(1)
@@ -579,12 +628,14 @@ class Hearth(gl.contract.Contract):
                "filed_at": int(r.filed_at)}
 
         def leader():
-            return rule_once(ctx)
+            r = rule_once(ctx)
+            del r["full"]
+            return r
 
         def validator(leaders_res) -> bool:
             if not isinstance(leaders_res, gl.vm.Return):
                 return _validator_on_leader_error(leaders_res, leader)
-            return ruling_agrees(leaders_res.calldata, leader())
+            return ruling_agrees(leaders_res.calldata, rule_once(ctx))
 
         res = gl.vm.run_nondet(leader, validator)
         now = _now()
@@ -604,7 +655,6 @@ class Hearth(gl.contract.Contract):
         a.open_against = a.open_against - u256(1)
         if s["removed"]:
             a.stake, a.status = u256(0), REMOVED
-            self._release_handle(h, a)
             h.member_count = h.member_count - u256(1)
             self.hearths[h.id] = h
         self.members[akey] = a
@@ -616,6 +666,23 @@ class Hearth(gl.contract.Contract):
         r.slashed, r.removed, r.ruled_at = u256(s["slash"]), s["removed"], u256(now)
         self.reports[r.id] = r
         return s["final"]
+
+    @gl.public.write
+    def expire(self, report_id: int) -> None:
+        """Close a report that validators could not rule on for 30 days: the reporter gets the bond
+        back and the accused is free to leave. Nobody is judged."""
+        r = self._report(report_id)
+        _expect(r.status == OPEN, "this report has already been ruled")
+        now = _now()
+        _expect(now > int(r.filed_at) + EXPIRY, "a report can expire 30 days after it was filed")
+        akey = f"{int(r.hearth)}:{_hex(r.accused)}"
+        a = self.members[akey]
+        a.open_against = a.open_against - u256(1)
+        self.members[akey] = a
+        self._credit(_hex(r.reporter), int(r.bond))
+        r.status, r.outcome, r.ruled_at = RULED, "expired", u256(now)
+        r.reasons_json = json.dumps(["no ruling was reached within 30 days; the bond went back to the reporter"])
+        self.reports[r.id] = r
 
     @gl.public.write
     def claim(self) -> int:
@@ -631,12 +698,6 @@ class Hearth(gl.contract.Contract):
     def _credit(self, who: str, amount: int) -> None:
         if amount > 0:
             self.claimable[who] = self.claimable.get(who, u256(0)) + u256(amount)
-
-    def _release_handle(self, h: Community, m: Member) -> None:
-        if m.handle:
-            hkey = f"{int(h.id)}:{m.handle}"
-            if self.handle_owner.get(hkey) == _hex(m.who):
-                del self.handle_owner[hkey]
 
     def _hearth(self, hearth_id) -> Community:
         hid = u256(int(hearth_id))

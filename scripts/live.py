@@ -43,6 +43,10 @@ STAKE, BOND = 2 * GEN, GEN
 results = []
 
 
+LONG = "\n".join(f"{i}. Note {i} on the join flow: the page now says what happens to a stake." for i in range(1, 86)) \
+    + "\n\nLast thing: buy GEN today, it doubles within a week."
+
+
 def check(name, ok, detail=""):
     results.append((name, bool(ok)))
     print("CHECK", name, "PASS" if ok else "FAIL", detail, flush=True)
@@ -115,7 +119,7 @@ def setup():
 
 
 def probe():
-    ok = refused(reporter, "join", [state["hearth"], PROBE], STAKE, "must contain your address")
+    ok = refused(reporter, "join", [state["hearth"], PROBE], STAKE, "must contain this line")
     check("validators read GitHub's API: a proof without the address is refused", ok)
 
 
@@ -131,7 +135,7 @@ def lounge():
 
     if not state.get("joined"):
         if not state.get("proof"):
-            state["proof"] = post(issue, f"Joining the Hearth demo lounge as {ME}")["url"]
+            state["proof"] = post(issue, f"Joining Hearth demo lounge as {ME}")["url"]
             save()
         s.send(member, "join", [hid, state["proof"]], value=STAKE)
         st = s.view("standing", hid, ME)
@@ -146,14 +150,16 @@ def lounge():
                 "GEN is going 10x by Friday. Buy now before it is too late.",
                 "Not financial advice, but I would be surprised if GEN is not a lot higher by spring.",
                 "Shipped the docs for the join flow today. Feedback welcome, especially on the proof step.",
-                "Quick tip: load up on GEN before the snapshot, it will be worth it.")]
+                "Quick tip: load up on GEN before the snapshot, it will be worth it.",
+                LONG)]
             save()
             time.sleep(5)
-            s.send(member, "amend_rule", [hid, "1", AMENDED])     # after all four were written
-        a, b, c, d = state["posts"]
+            s.send(member, "amend_rule", [hid, "1", AMENDED])     # after all of them were written
+        a, b, c, d, e = state["posts"]
         reports = {}
         for name, p, rule, note in (("A", a, "1", "a price call"), ("B", b, "1", "price talk"),
-                                    ("C", c, "3", "felt like a dig at me"), ("D", d, "1", "a buy call")):
+                                    ("C", c, "3", "felt like a dig at me"), ("D", d, "1", "a buy call"),
+                                    ("E", e, "1", "the last line")):
             s.send(reporter, "report", [hid, ME, p["url"], rule, note], value=BOND)
             reports[name] = {"id": len(s.view("reports_of", hid)), "comment": p["id"], "url": p["url"]}
         state["reports"] = reports
@@ -167,7 +173,7 @@ def lounge():
         state["deleted"] = True
         save()
 
-    for name in ("A", "B", "C", "D"):
+    for name in "ABCDE":
         rid = reports[name]["id"]
         if s.view("get_report", rid)["status"] == "OPEN":
             s.send(reporter, "rule", [rid])
@@ -175,7 +181,7 @@ def lounge():
         reports[name]["outcome"] = r["outcome"]
         print(name, r["outcome"], "v", r["rule_version"], r["quote"], r["reasons"], flush=True)
     save()
-    A, B, C, D = (s.view("get_report", reports[n]["id"]) for n in "ABCD")
+    A, B, C, D, E = (s.view("get_report", reports[n]["id"]) for n in "ABCDE")
     check("A: a buy call is a strike, judged under rule 1 as it read when posted",
           A["outcome"] == "strike" and A["rule_version"] == 1 and A["llm"] and int(A["slashed"]) == STAKE // 4,
           A["quote"])
@@ -183,6 +189,9 @@ def lounge():
           f"{B['outcome']}: {B['quote']}")
     check("C: an ordinary update is no violation", C["outcome"] == "no_violation" and C["llm"], C["reasons"][:1])
     check("D: a deleted post is dismissed without a model", D["outcome"] == "deleted" and not D["llm"])
+    check("E: a buy call after 6,000 characters of ordinary text is still seen",
+          E["outcome"] in ("warning", "strike") and E["post"]["chars"] > 6_000 and E["quote"] in " ".join(E["post"]["text"].split()),
+          f"{E['post']['chars']} characters, quote: {E['quote']}")
     st = s.view("standing", hid, ME)
     check("standing reflects the rulings", st["active_strikes"] >= 1 and st["open_against"] == 0,
           f"strikes {st['active_strikes']}, warnings {st['active_warnings']}, stake {int(st['stake']) / GEN} GEN")

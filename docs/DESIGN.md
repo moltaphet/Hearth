@@ -26,8 +26,11 @@ anyone with a balance ──claim──▶ GEN sent
 
 ## 3. Identity
 
-`join(hearth, proof_url)` takes a public GitHub comment that contains the member's address. Every
-validator reads it, and its author becomes the member's handle. A handle belongs to one member.
+`join(hearth, proof_url)` takes a public GitHub comment with this exact line, never edited:
+`Joining <hearth name> as <address>`. A quoted reply or a mention does not count, and a repository
+maintainer who can edit other people's comments cannot use one as a proof. Every
+validator reads it, and its author becomes the member's handle. A handle stays with the first
+address that proves it, so a removed member cannot come back with a new wallet.
 Joining without a proof is allowed: that member can report, but no post can be attributed to them.
 
 ## 4. Evidence
@@ -61,7 +64,9 @@ whose quote is not in the post is `[LLM_ERROR]`.
 
 | | Rule |
 |---|---|
-| Post (author, times, text), rule version, `llm` | exactly equal |
+| Post (author, times, full text by length and SHA-256), rule version, `llm` | exactly equal |
+| Stored excerpt | rebuilt by each validator from its own copy |
+| Reasons, when no model was asked | exactly equal |
 | Outcome | exactly equal |
 | Quote | must be in the post the validator read; it need not be the same quote |
 | Reasons | not compared |
@@ -82,6 +87,13 @@ Strikes and warnings older than `decay_days` stop counting. The whole slash goes
 there is no pool that a founder could control.
 
 ## 8. Limits
+
+- Posts are read whole. The report keeps up to 4,000 characters around the quote, plus the length and hash.
+- A report that validators cannot rule on for 30 days can be closed by anyone with `expire`: the bond
+  goes back and the accused is free to leave.
+- GitHub lets repository maintainers edit comments and does not say who edited. A hearth trusts the
+  maintainers of the spaces it names.
+- Rejoining starts a new membership: posts from before it are not judged.
 
 - Ruling a borderline post takes agreement between models. If they disagree, nothing is settled.
 - A member can always avoid a strike by deleting the post before the ruling. That is deliberate.

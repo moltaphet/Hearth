@@ -94,7 +94,7 @@ export interface Member {
   address: string; stake: bigint; handle: string; joined_at: number; status: MemberStatus; strikes: number[]; warnings: number[];
   active_strikes: number; active_warnings: number; open_against: number;
 }
-export type Outcome = "" | "no_violation" | "warning" | "strike" | "deleted" | "edited" | "dismissed";
+export type Outcome = "" | "no_violation" | "warning" | "strike" | "deleted" | "edited" | "dismissed" | "expired";
 export interface Post { author: string; created_at: number; edited_at: number; text: string }
 export interface Report {
   id: number; hearth: number; reporter: string; accused: string; accused_handle: string; post_url: string; rule_id: string;

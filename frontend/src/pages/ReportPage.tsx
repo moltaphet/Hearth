@@ -29,10 +29,11 @@ export default function ReportPage({ id, wallet, onWallet }: Props) {
   if (loadError) return <main><p className="error" role="alert">Report {id} could not be read from GenLayer: {loadError}. Reload to try again.</p></main>;
   if (!r || !h) return <main><p className="muted">Reading report {id} from GenLayer…</p></main>;
 
-  const refund = r.outcome === "strike" || r.outcome === "warning" || r.outcome === "deleted" || r.outcome === "edited";
+  const refund = r.outcome === "strike" || r.outcome === "warning" || r.outcome === "deleted" || r.outcome === "edited" || r.outcome === "expired";
   const title = r.outcome === "deleted" ? "Deleted before the ruling"
     : r.outcome === "edited" ? "Edited after the report"
     : r.outcome === "dismissed" ? "Report dismissed"
+    : r.outcome === "expired" ? "Closed without a ruling"
     : r.outcome ? `${OUTCOME[r.outcome].word} under rule ${r.rule_id}` : `Waiting for a ruling under rule ${r.rule_id}`;
 
   return (
@@ -59,7 +60,7 @@ export default function ReportPage({ id, wallet, onWallet }: Props) {
             <h2>How it was decided</h2>
             <p>{r.llm
               ? "Every validator read the comment, applied this one rule and had to agree on the outcome. The quote was checked against the comment they read."
-              : "On the facts alone. No model was asked."}</p>
+              : r.outcome === "expired" ? "It was not. Validators could not reach a ruling within 30 days." : "On the facts alone. No model was asked."}</p>
             <p className="muted">Ruled {date(r.ruled_at)}.</p>
             {r.reasons.length > 1 && <ul className="reasons">{r.reasons.slice(1).map((x) => <li key={x}>{x}</li>)}</ul>}
           </div>
@@ -72,6 +73,7 @@ export default function ReportPage({ id, wallet, onWallet }: Props) {
           <p>Anyone can ask. Every validator reads the post on GitHub, checks it is by @{r.accused_handle} and judges it under rule {r.rule_id}. It takes about a minute.</p>
           {!wallet && <Connect onWallet={onWallet} why="Connect to ask the validators for the ruling." />}
           {wallet && <button type="button" className="btn btn-primary" disabled={w.busy} onClick={() => w.run("Ruled. The ruling is above.", "rule", [r.id])}>Ask for the ruling</button>}
+          {wallet && Date.now() / 1000 > r.filed_at + 30 * 86_400 && <button type="button" className="btn" disabled={w.busy} onClick={() => w.run("Closed. The reporter's bond is theirs to claim.", "expire", [r.id])}>Close without a ruling</button>}
           {w.stage && <p className="stage" role="status">{STAGE_TEXT[w.stage]}…</p>}
           {w.error && <p className="error" role="alert">{w.error}</p>}
           {w.notice && <p className="notice" role="status">{w.notice}</p>}

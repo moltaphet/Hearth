@@ -28,6 +28,7 @@ export const OUTCOME: Record<Exclude<Outcome, "">, { word: string; line: string 
   deleted: { word: "Deleted", line: "The post was deleted before the ruling. Deleting counts as self-moderation, so the bond is refunded." },
   edited: { word: "Edited", line: "The post was edited after it was reported and no longer breaks the rule. The bond is refunded, so cleaning up a post earns nothing." },
   dismissed: { word: "Dismissed", line: "The facts didn't fit the report, so no model was asked. The reporter's bond goes to the accused." },
+  expired: { word: "Expired", line: "Validators could not reach a ruling within 30 days, so nobody was judged and the bond is refunded." },
 };
 
 export function ruleText(rule: Rule | undefined, version?: number): string {
