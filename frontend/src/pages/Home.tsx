@@ -15,10 +15,12 @@ export default function Home() {
       try {
         const hs = await listHearths();
         setHearths(hs);
-        // The hero shows a real case: the newest strike with a quote, else the newest ruling.
+        // The hero shows a real case: the newest strike on a post short enough to read whole, else the
+        // newest strike, else the newest ruling.
         for (const h of hs) {
           const rs = await reportsOf(h.id);
-          const pick = rs.find((r) => r.outcome === "strike" && r.quote) ?? rs.find((r) => r.status === "RULED");
+          const strikes = rs.filter((r) => r.outcome === "strike" && r.quote);
+          const pick = strikes.find((r) => (r.post?.text.length ?? 0) <= 280) ?? strikes[0] ?? rs.find((r) => r.status === "RULED");
           if (pick) { setFeatured({ r: pick, h }); break; }
         }
       } catch (e) {

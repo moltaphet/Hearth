@@ -3,6 +3,15 @@ import { date, OUTCOME, ruleText, splitQuote } from "../lib/format";
 
 type Props = { r: Report; h: Community; verdict?: boolean };
 
+const CONTEXT = 160;   // characters kept on each side of the quoted words; the whole post is one link away
+
+/** The words around the quote, cut at a space, so one long post cannot push the violation off the screen. */
+function around(before: string, after: string): [string, string] {
+  const b = before.length > CONTEXT ? "[…] " + before.slice(-CONTEXT).replace(/^\S*\s+/, "") : before;
+  const a = after.length > CONTEXT ? after.slice(0, CONTEXT).replace(/\s+\S*$/, "") + " […]" : after;
+  return [b, a];
+}
+
 /** A ruling as a case: the rule as it read when the post was written, the post with the words the
  *  validators quoted marked in place, and the ruling. */
 export default function Case({ r, h, verdict = true }: Props) {
@@ -11,6 +20,7 @@ export default function Case({ r, h, verdict = true }: Props) {
   const text = ruleText(rule, version);
   const amended = rule && rule.versions.length > version;
   const parts = r.post ? splitQuote(r.post.text, r.quote) : null;
+  const [before, after] = parts ? around(parts[0], parts[2]) : ["", ""];
   const outcome = r.outcome ? OUTCOME[r.outcome] : null;
 
   return (
@@ -28,7 +38,7 @@ export default function Case({ r, h, verdict = true }: Props) {
       <blockquote className="post">
         {r.post ? (
           parts
-            ? <p className="post-text">{parts[0]}<mark>{parts[1]}</mark>{parts[2]}</p>
+            ? <p className="post-text">{before}<mark>{parts[1]}</mark>{after}</p>
             : <p className="post-text">{r.post.text}</p>
         ) : (
           <p className="post-text post-gone">{r.status === "OPEN" ? "The validators read the post when someone asks for a ruling." : "The post no longer exists."}</p>
