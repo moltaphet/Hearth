@@ -42,11 +42,16 @@ last edit time and text. The checks below are plain code, in this order, and no 
 |---|---|---|
 | The comment is gone (404 or 410) | `deleted` | reporter |
 | Written by someone other than the accused | `dismissed` | accused |
-| Written before the accused joined | `dismissed` | accused |
-| The rule did not exist yet | `dismissed` | accused |
+| Last written before the accused joined | `dismissed` | accused |
+| The rule did not exist when it was last written | `dismissed` | accused |
 
 Any other failure, including GitHub's rate limits (403 and 429), is `[TRANSIENT]`: nothing is
 ruled and anyone can ask again.
+
+**An edit counts as writing the post again.** "When it was written" means GitHub's last edit time, or the
+creation time if it was never edited. Otherwise a member could take a comment from before they joined,
+edit it into a buy call, and collect the bond of whoever reports it. The same holds for rules: a post is
+judged by the rule in force when its current text was written.
 
 **Editing after a report.** If the comment was edited after the report was filed and is now clean,
 the ruling is `edited` and the bond is refunded. Without this, a member could clean up a reported
@@ -55,8 +60,8 @@ usual. Only comments can be reported, because an issue's `updated_at` moves with
 
 ## 5. Judgment
 
-The model sees the community name, the cited rule in the version in force when the post was
-written, and the post, quoted inside `» «` as data. It answers
+The model sees the community name and the post, both quoted inside `» «` as data and unable to close
+their quotes, and the cited rule in the version in force when the post was last written. It answers
 `{"ruling": "no_violation|warning|strike", "quote": "...", "reasons": [...]}`. A warning or strike
 whose quote is not in the post is `[LLM_ERROR]`.
 
@@ -69,7 +74,7 @@ whose quote is not in the post is `[LLM_ERROR]`.
 | Reasons, when no model was asked | exactly equal |
 | Outcome | exactly equal |
 | Quote | must be in the post the validator read; it need not be the same quote |
-| Reasons | not compared |
+| Reasons, from a model | free text, at most 3 of 200 characters |
 
 Leader errors: same `[EXPECTED]`/`[EXTERNAL]` text, any `[TRANSIENT]` pair, any `[LLM_ERROR]` pair.
 
@@ -86,6 +91,9 @@ A warning that reaches `warnings_to_strike` active warnings becomes a strike and
 Strikes and warnings older than `decay_days` stop counting. The whole slash goes to the reporter:
 there is no pool that a founder could control.
 
+Stakes, open bonds, credits and payouts always add up to what came in. The tests check this after every
+step of 12 random walks over all calls, refused ones included, and then pay out whatever is left.
+
 ## 8. Limits
 
 - Posts are read whole. The report keeps up to 4,000 characters around the quote, plus the length and hash.
@@ -93,8 +101,8 @@ there is no pool that a founder could control.
   goes back and the accused is free to leave.
 - GitHub lets repository maintainers edit comments and does not say who edited. A hearth trusts the
   maintainers of the spaces it names.
-- Rejoining starts a new membership: posts from before it are not judged.
-
+- Rejoining starts a new membership: posts last written before it are not judged.
+- Fixing a typo in an old post also counts as writing it again, so today's rules apply to it.
 - Ruling a borderline post takes agreement between models. If they disagree, nothing is settled.
 - A member can always avoid a strike by deleting the post before the ruling. That is deliberate.
 - Validators read one comment, not the thread around it.

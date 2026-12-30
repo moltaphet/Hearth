@@ -4,6 +4,7 @@ Lessons from earlier live runs are built in: studio-dev limits each IP to 30 req
 and 500 an hour, so waits sleep on the local clock (Studio's clock tracks real time) instead of
 polling; dropped sends are resent only after checking the chain; transient errors back off 60 s.
 """
+import base64
 import time
 
 from genlayer_py import create_client
@@ -11,6 +12,7 @@ from genlayer_py.chains import studio_devnet, studionet
 from genlayer_py.transactions import is_successful
 
 from fees import generic, transfer_fees
+from report import log
 
 GEN = 10**18
 TRANSIENT = ("Rate limit", "rate limit", "Internal error", "Connection", "timed out", "Max retries",
@@ -50,6 +52,7 @@ class Studio:
                                                        fees=self.retry(lambda: generic(self.c))))
         r = self.retry(lambda: self.c.wait_for_transaction_receipt(transaction_hash=tx, interval=8000, retries=120))
         self.address = r["data"]["contract_address"]
+        log("tx", fn="deploy", args=args or [], tx=tx, result="OK" if is_successful(r) else result_name(r))
         return self.address
 
     def fees_generic(self):
@@ -80,12 +83,42 @@ class Studio:
                                                                    interval=10000, retries=180))
         ok = is_successful(r)
         print(fn, args[:2], tx, "OK" if ok else f"FAILED {result_name(r)}", flush=True)
+        log("tx", fn=fn, args=args, tx=tx, result="OK" if ok else f"FAILED {result_name(r)}")
         return r if ok else None
+
+    def refused(self, who, fn, args, want: str, value=0) -> bool:
+        """Send a call the contract must refuse. True only if it failed with the expected message."""
+        tx = self.retry(lambda: self.c.write_contract(account=who, address=self.address, function_name=fn, args=args,
+                                                      value=value, fees=self.fees_generic()))
+        r = self.retry(lambda: self.c.wait_for_transaction_receipt(transaction_hash=tx, wait_until="decided",
+                                                                   interval=10000, retries=180))
+        ok = not is_successful(r) and any(want in text for text in _texts(r))
+        print(fn, args[:2], tx, f"refused as expected: {want}" if ok else "NOT refused as expected", flush=True)
+        log("tx", fn=fn, args=args, tx=tx, result=f"refused: {want}" if ok else "NOT refused as expected")
+        return ok
 
     def until(self, ts: int) -> None:
         time.sleep(max(0, ts - time.time()) + 5)
         while self.view("get_time") <= ts:
             time.sleep(30)
+
+
+def _texts(obj) -> list:
+    """Every string in a receipt, base64 decoded where possible, to find the contract's error text."""
+    out, stack = [], [obj]
+    while stack:
+        v = stack.pop()
+        if isinstance(v, dict):
+            stack += list(v.values())
+        elif isinstance(v, (list, tuple)):
+            stack += v
+        elif isinstance(v, str):
+            out.append(v)
+            try:
+                out.append(base64.b64decode(v, validate=True).decode("utf-8", "ignore"))
+            except ValueError:
+                pass
+    return out
 
 
 def result_name(receipt) -> str:

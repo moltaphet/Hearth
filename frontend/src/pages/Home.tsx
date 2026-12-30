@@ -81,8 +81,8 @@ export default function Home() {
         <h2 id="how-title">How a report is ruled</h2>
         <ol className="steps">
           <li><b>A member reports a post under one rule</b> and puts up a small bond. Moderators file reports the same way; nobody can punish on their own.</li>
-          <li><b>Validators read the post on GitHub.</b> If it was deleted, or edited clean after the report, the bond is refunded. A post by someone else, written before the member joined, or older than the rule is dismissed without asking a model.</li>
-          <li><b>They judge it under the rule as it read when it was written.</b> Rules can be amended, but never reach back.</li>
+          <li><b>Validators read the post on GitHub.</b> If it was deleted, or edited clean after the report, the bond is refunded. A post by someone else, last written before the member joined, or older than the rule is dismissed without asking a model.</li>
+          <li><b>They judge it under the rule as it read when it was written.</b> Rules can be amended, but never reach back. Editing a post counts as writing it again.</li>
           <li><b>Each validator's model picks no violation, warning or strike,</b> and they have to agree. A warning or strike must quote words that are really in the post.</li>
           <li><b>Settlement follows the community's ladder.</b> A strike slashes part of the stake to the reporter; enough warnings become a strike; enough strikes remove the member. A report that fails pays its bond to the accused.</li>
         </ol>

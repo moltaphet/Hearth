@@ -72,6 +72,7 @@ def mock_ruling(vm, ruling, quote="", reasons=("test reason",)) -> None:
 
 @pytest.fixture
 def contract(direct_vm, direct_deploy):
+    PROOF_ID.clear()
     direct_vm.warp(iso(T0))
     c = direct_deploy(CONTRACT)
     warp(direct_vm, T0)
