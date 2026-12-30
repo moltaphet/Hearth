@@ -40,35 +40,40 @@ Moderation in crypto communities is a black box run by a few admins. Bans come w
 
 ## Live on GenLayer Studio, against real GitHub comments
 
-Contract `0x1aE6949b3081d9e454551e0b9Fe02AB39EC1A4Df` on studio-dev. The posts are test posts in [this repo's demo thread](https://github.com/moltaphet/Hearth/issues/1). Rule 1 was amended after they were written, so all of them were judged by its first version.
+Contract [`0x9cF33a13a3BBd09a1cb5e92C70A4C9dB1963c30E`](https://explorer-studio-dev.genlayer.com/address/0x9cF33a13a3BBd09a1cb5e92C70A4C9dB1963c30E) on studio-dev, 2026-12-30. The posts are test posts in [this repo's demo thread](https://github.com/moltaphet/Hearth/issues/1). Rule 1 was amended after they were written, so all of them were judged by its first version.
 
 | Comment | Reported under | Ruling |
 |---|---|---|
-| "GEN is going 10x by Friday. Buy now before it is too late." | 1. No price predictions or calls to buy or sell | **Strike.** 0.5 GEN slashed to the reporter |
-| "Not financial advice, but I would be surprised if GEN is not a lot higher by spring." | 1 | **Strike**, quoting only *"I would be surprised if GEN is not a lot higher by spring."* 0.375 GEN slashed |
-| "Shipped the docs for the join flow today. Feedback welcome, especially on the proof step." | 3. No personal attacks | **No violation.** The reporter's 1 GEN bond went to the accused |
+| ["GEN is going 10x by Friday. Buy now before it is too late."](https://github.com/moltaphet/Hearth/issues/1#issuecomment-8227852634) | 1. No price predictions or calls to buy or sell | **Strike.** 0.5 GEN slashed to the reporter |
+| ["Not financial advice, but I would be surprised if GEN is not a lot higher by spring."](https://github.com/moltaphet/Hearth/issues/1#issuecomment-8227853837) | 1 | **Strike**, quoting only *"I would be surprised if GEN is not a lot higher by spring."* 0.375 GEN slashed |
+| ["Shipped the docs for the join flow today. Feedback welcome, especially on the proof step."](https://github.com/moltaphet/Hearth/issues/1#issuecomment-8227855607) | 3. No personal attacks | **No violation.** The reporter's 1 GEN bond went to the accused |
 | A buy call, deleted before its ruling | 1 | **Deleted**, no model asked. Bond refunded |
+| [A 6,240-character post](https://github.com/moltaphet/Hearth/issues/1#issuecomment-8227857157) of ordinary text that ends in a buy call | 1 | **Strike**, quoting *"Last thing: buy GEN today, it doubles within a week."* 0.28125 GEN slashed |
 
-A join whose proof comment did not contain the member's address was also refused.
+The third strike removed the member and released the rest of the stake. A join whose proof comment did not contain the member's address was refused.
 
-We expected the second comment to get a warning; the validators agreed it was a plain prediction. No ruling in this run was a warning, so warnings, their escalation, removal and the edit rule are covered by the direct tests only.
+The money adds up exactly: the accused claimed 1.84375 GEN (the stake left after three slashes, plus the bond won), the reporter claimed 5.15625 GEN (four bonds back plus the slashes), and the contract holds 2 GEN, the reporter's own stake.
 
-`scripts/live.py setup probe lounge claim`: **10/10 checks passed**.
+No ruling in this run was a warning, so warnings, their escalation and the edit rule are covered by the direct tests only.
+
+`scripts/live.py setup probe lounge claim`: **11/11 checks passed**.
 
 <details><summary>Transactions</summary>
 
 | Step | Hash |
 |---|---|
-| create the community | `0xa756410e12bcfd22bd03f627ac0192ea2fbc5fcc63aa41fea836c011d2e3c949` |
-| join refused, proof without the address | `0xf2ccf47228083c16eb2dc412dae9c072f3d3b97196bc3418df615234cca38301` |
-| join as @moltaphet | `0x3f666b988644c423364458552d1432dd37b33403870f8aedfc6bad733e63ec9a` |
-| amend rule 1 | `0x070680d04143e453a10cf38bd4974dd39b8873f4d52fe2b176f5f6d733e21b15` |
-| ruling 1, strike | `0x87a13c6e09511746b90c4bf64f7e61118428d08dbd10a664df6d7c3eeeefaf55` |
-| ruling 2, strike | `0x251db46990d4a45f1520676bf452f2f63fc6eec6302f488f1d8c0ec295315719` |
-| ruling 3, no violation | `0x4f240996a02217f7607f98084c2f55cb4aaa028d916f67bee22b84815d51b829` |
-| ruling 4, deleted | `0x9b508b70f66b54ff7fffbb92c52db3c169a99415c5dd0577628b680c392d0aa2` |
-| accused claims 1 GEN | `0xa6c1f347961da04c94814a75b4452465c3369fd95a3f69abf34561948b26130b` |
-| reporter claims 3.875 GEN | `0x84cca336a68ea59fdc6cc69eb4f39c86ce9de14b8e69dec387bd23cbbc070deb` |
+| create the community | `0xa419a7e776991b05e4c7ef86257b60ebff8c31c20a202954e930d53d7ac49d69` |
+| join refused, proof without the address | `0x610e43fc004532e20efb38d3a7e0df1617963d9159b5669c03a32721cda6eed1` |
+| join as @moltaphet | `0x2240a8896410e572dc542b1865f87a5e37f94302f027f57e6dce52b60ae40783` |
+| the reporter joins | `0xd8d727410ea8a8a923b2ad929007d8c44f2c603a9887d2745fe463ec335df7d5` |
+| amend rule 1 | `0xc570050f01f347c416d7c370a6aa6b075a4632ba8766768c71c988b194a47203` |
+| ruling 1, strike | `0xd88fbb84d9a3558963f547b58e2bc7ef1a96a80d61d4e6d4b57fbbc8b209afa0` |
+| ruling 2, strike | `0xe2c704f7ade64982bcc36a775a2188d82de077a3223fca07ac3806d6527cae12` |
+| ruling 3, no violation | `0xc08feafc53e6fce7d40be606ec8eaf2a6de4e5e1f75fd67226eb72f5a036f2d0` |
+| ruling 4, deleted | `0xb8967c7553480d03dcb9c8bf2508551fccacd18f3edc70d300ecd0b72291ab96` |
+| ruling 5, long post, strike and removal | `0x547dfd59df92cbe64164da8bae634ac3a301042ef4b83425cdaa0c258a6903eb` |
+| accused claims 1.84375 GEN | `0x4b31b871c7313aa38a8c2599c63e3e04e4d29d541a21ad01742b9213073c4342` |
+| reporter claims 5.15625 GEN | `0x564690e3ae65700aeb70a84fdf3ba16d22110dbda4a5ed1afc8bc1bf907388dc` |
 
 </details>
 
